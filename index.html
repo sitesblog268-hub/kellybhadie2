@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Video Hub...</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        :root { --primary: #6366f1; --bg: #0f172a; --card-bg: #1e293b; --text: #f8fafc; --accent: #fbbf24; }
+        * { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; outline: none; box-sizing: border-box; }
+        
+        body { 
+            font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); 
+            margin: 0; padding: 70px 0 80px 0; overflow-x: hidden; 
+        }
+
+        .header { 
+            background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(10px); 
+            padding: 12px 20px; border-bottom: 1px solid rgba(255,255,255,0.05); 
+            display: flex; justify-content: space-between; align-items: center; 
+            position: fixed; top: 0; width: 100%; z-index: 2000;
+        }
+
+        /* --- AD ZONE (STABIL - SEKALI LOAD) --- */
+        .ad-main-wrapper { width: 100%; max-width: 600px; margin: 10px auto; padding: 0 12px; }
+        .ad-unified-card { 
+            background: var(--card-bg); border: 2px solid var(--primary); border-radius: 16px; 
+            padding: 15px; text-align: center; position: relative; min-height: 120px;
+            display: flex; flex-direction: column; justify-content: center; overflow: hidden;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+        }
+        
+        /* Layer Klik Transparan */
+        .full-click-overlay { position: absolute; inset: 0; z-index: 999; cursor: pointer; background: rgba(0,0,0,0); }
+
+        /* --- VIDEO GRID --- */
+        #videoFeed { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; padding: 12px; max-width: 800px; margin: 0 auto; }
+        .video-card { background: var(--card-bg); border-radius: 15px; overflow: hidden; border: 1px solid rgba(255,255,255,0.05); position: relative; }
+        
+        .video-thumb { width: 100%; aspect-ratio: 9/16; background: #000; position: relative; cursor: pointer; }
+        .video-thumb video { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+
+        .play-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.25); }
+        .play-icon-bg { width: 42px; height: 42px; background: rgba(255,255,255,0.2); border-radius: 50%; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(4px); border: 1px solid rgba(255,255,255,0.3); }
+
+        .video-info { padding: 10px; }
+        .video-title { font-weight: 600; font-size: 11px; height: 32px; overflow: hidden; margin-bottom: 8px; color: #f1f5f9; line-height: 1.3; }
+        .btn-main { background: var(--primary); color: white; border: none; padding: 10px; border-radius: 10px; font-weight: 700; width: 100%; font-size: 11px; cursor: pointer; }
+
+        .bottom-nav { position: fixed; bottom: 0; width: 100%; height: 60px; background: #0f172a; border-top: 1px solid rgba(255,255,255,0.05); display: flex; justify-content: space-around; align-items: center; z-index: 1000; }
+    </style>
+</head>
+<body oncontextmenu="return false;">
+
+<div class="header">
+    <div style="font-weight:800; font-size:20px; color:var(--primary)">VIDEO HUB</div>
+    <div style="font-size:10px; color:#64748b;">LIVE: <span id="liveCounter" style="color:#22c55e;">3.140</span></div>
+</div>
+
+<div class="ad-main-wrapper">
+    <div class="ad-unified-card">
+        <div class="full-click-overlay" onclick="triggerAdClick()"></div>
+        <span style="font-size:10px; color:var(--accent); font-weight:800; margin-bottom:12px; letter-spacing:1px;">🔥 TAP TO PLAY FULL VIDEO 🔥</span>
+        
+        <div id="adBoxArea">
+            <div><script data-cfasync="false" async type="text/javascript" src="//bl.witsyester.com/tpy0tzv4lByiX/137861"></script></div>
+        </div>
+    </div>
+</div>
+
+<div id="videoFeed"></div>
+
+<div class="bottom-nav">
+    <div onclick="location.reload()"><i data-lucide="home"></i></div>
+    <div><i data-lucide="trending-up" style="color:#64748b;"></i></div>
+    <div><i data-lucide="user" style="color:#64748b;"></i></div>
+</div>
+
+<script>
+    const DB_URL = "https://america1-e98d6-default-rtdb.firebaseio.com/posts";
+
+    function triggerAdClick() {
+        // Mencari link atau iframe iklan di dalam box
+        const realAd = document.querySelector('#adBoxArea a') || document.querySelector('#adBoxArea iframe');
+        if(realAd) {
+            realAd.click();
+        } else {
+            console.log("Menunggu iklan dimuat...");
+        }
+    }
+
+    // Load Video (Tidak Berputar Otomatis & Muncul Gambar)
+    async function loadVideos() {
+        const feed = document.getElementById('videoFeed');
+        try {
+            const res = await fetch(`${DB_URL}.json`);
+            const data = await res.json();
+            if(!data) return;
+
+            Object.keys(data).reverse().slice(0, 20).forEach(key => {
+                const p = data[key];
+                const card = document.createElement('div');
+                card.className = 'video-card';
+                card.innerHTML = `
+                    <div class="video-thumb" onclick="playVideo(this)">
+                        <video preload="metadata" playsinline>
+                            <source src="${p.url}#t=0.5" type="video/mp4">
+                        </video>
+                        <div class="play-overlay">
+                            <div class="play-icon-bg"><i data-lucide="play" style="fill:white; color:white; width:18px;"></i></div>
+                        </div>
+                    </div>
+                    <div class="video-info">
+                        <div class="video-title">${p.title}</div>
+                        <button class="btn-main" onclick="playVideo(this)">WATCH NOW</button>
+                    </div>
+                `;
+                feed.appendChild(card);
+            });
+            lucide.createIcons();
+        } catch(e) { console.error("Gagal load video"); }
+    }
+
+    function playVideo(el) {
+        const video = el.closest('.video-card').querySelector('video');
+        if(video) {
+            video.play();
+            if (video.requestFullscreen) video.requestFullscreen();
+            else if (video.webkitRequestFullscreen) video.webkitRequestFullscreen();
+        }
+    }
+
+    window.onload = loadVideos;
+
+    // Proteksi Dasar
+    document.onkeydown = e => { if(e.keyCode == 123 || (e.ctrlKey && e.keyCode == 85)) return false; };
+
+    // Live Viewer Counter (Happy Trick)
+    setInterval(() => {
+        const el = document.getElementById('liveCounter');
+        let val = parseInt(el.innerText.replace('.','')) + (Math.floor(Math.random()*11)-5);
+        el.innerText = val.toLocaleString('id-ID');
+    }, 4000);
+</script>
+<script src="https://venisonglum.com/be/b0/61/beb06144c3d990f25f9788ed05fdb7b4.js"></script>
+  
+     <!-- Histats.com  START  (aync)-->
+<script type="text/javascript">var _Hasync= _Hasync|| [];
+_Hasync.push(['Histats.start', '1,4626895,4,0,0,0,00010000']);
+_Hasync.push(['Histats.fasi', '1']);
+_Hasync.push(['Histats.track_hits', '']);
+(function() {
+var hs = document.createElement('script'); hs.type = 'text/javascript'; hs.async = true;
+hs.src = ('//s10.histats.com/js15_as.js');
+(document.getElementsByTagName('head')[0] || document.getElementsByTagName('body')[0]).appendChild(hs);
+})();</script>
+<noscript><a href="/" target="_blank"><img  src="//sstatic1.histats.com/0.gif?4626895&101" alt="" border="0"></a></noscript>
+<!-- Histats.com  END  -->
+</body>
+</html>
